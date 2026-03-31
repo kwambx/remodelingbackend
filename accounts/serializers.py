@@ -32,9 +32,13 @@ class ContactMessageSerializer(serializers.ModelSerializer):
 class UserRegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserRegister
-        fields = ['username', 'email', 'password']
+        fields = ['id', 'username', 'email', 'password', 'phone', 'is_paid']
+        extra_kwargs = {
+            'password': {'write_only': True},
+            'is_paid': {'read_only': True}  # don’t let clients set this directly
+        }
 
-    # Override create to hash password before saving
     def create(self, validated_data):
         validated_data['password'] = make_password(validated_data['password'])
         return super(UserRegisterSerializer, self).create(validated_data)
+

@@ -16,7 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path,include
-from accounts.views import register_user, login_user, initiate_payment,payment_callback,submit_contact,testimonials,employee_register, employee_login, team_page,employee_update,team_page,dashboard,PaymentStatusView
+from accounts.views import register_user, login_user, initiate_payment,submit_contact,testimonials,employee_register, employee_login, team_page,employee_update,team_page,dashboard, mpesa_callback,list_users,delete_payment,delete_employee,activate_employee,select_employee,unselect_employee
 from django.conf import settings
 from django.conf.urls.static import static
 from rest_framework_simplejwt.views import (
@@ -25,13 +25,14 @@ from rest_framework_simplejwt.views import (
 )
 
 
+
+
 urlpatterns = [
     path('admin/', admin.site.urls),
-     path("", include("accounts.urls")),
+    path("", include("accounts.urls")),
     path('api/register/', register_user, name='register'),
-    path('api/login/', login_user, name='login'),
+    path('api/login/', login_user, name='login_user'),
     path('api/initiate-payment/', initiate_payment, name='initiate-payment'), 
-    path('api/payment/callback/', payment_callback, name='payment-callback'),
     path("api/contact/", submit_contact, name="submit-contact"),
     path("api/testimonials/", testimonials, name="testimonials"),
     path("api/employee/register/", employee_register, name="employee-register"),
@@ -41,6 +42,17 @@ urlpatterns = [
     path("api/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("api/dashboard/", dashboard, name="dashboard"),
-    path("api/payment_status/", PaymentStatusView.as_view(), name="payment-status")
+    path("api/payment/callback/", mpesa_callback, name="mpesa-callback"),
+    path('api/users/', list_users, name='list_users'),
+    path('api/delete_payment/', delete_payment, name='delete_payment'),
+    path("api/employee/delete/<int:employee_id>/", delete_employee, name="delete-employee"),
+    path("api/employee/select/<int:employee_id>/", select_employee, name="select-employee"),
+    path("api/employee/activate/<int:employee_id>/", activate_employee, name="activate-employee"),
+    path("api/employee/unselect/<int:employee_id>/", unselect_employee, name="unselect-employee"),
+    path("api/register_user/",register_user, name="register_user"),
+
+
+
+ 
 ]
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

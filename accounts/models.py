@@ -32,9 +32,10 @@ class Employee(AbstractBaseUser, PermissionsMixin):
     position = models.CharField(max_length=100, blank=True, null=True)
     bio = models.TextField(blank=True, null=True)
     profile_file = models.FileField(upload_to="profiles/", blank=True, null=True)
-    is_selected = models.BooleanField(default=False)   # ✅ track selection
+    is_selected = models.BooleanField(default=False)   
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True) 
+    
     
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -68,8 +69,8 @@ class UserRegister(models.Model):
     username = models.CharField(max_length=150, unique=True)
     email = models.EmailField(unique=True)
     phone = models.CharField(max_length=20, unique=False, null=True, blank=True)
-    password = models.CharField(max_length=128)            # hashed in serializer
-    is_paid = models.BooleanField(default=False)           # ✅ track payment status
+    password = models.CharField(max_length=128)            
+    is_paid = models.BooleanField(default=False)          
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

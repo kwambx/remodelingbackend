@@ -3,6 +3,9 @@ from django.contrib.auth.hashers import make_password
 from .models import UserRegister
 from .models import ContactMessage
 from .models import Employee
+from rest_framework import serializers
+from django.contrib.auth.hashers import make_password
+from .models import UserRegister
 
 class EmployeeSerializer(serializers.ModelSerializer):
     class Meta:
@@ -21,6 +24,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
 
 
+
+
 class ContactMessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ContactMessage
@@ -32,13 +37,16 @@ class ContactMessageSerializer(serializers.ModelSerializer):
 class UserRegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserRegister
-        fields = ['id', 'username', 'email', 'password', 'phone', 'is_paid']
+        fields = ['id', 'username', 'email', 'phone', 'password', 'is_paid']
         extra_kwargs = {
-            'password': {'write_only': True},
-            'is_paid': {'read_only': True}  # don’t let clients set this directly
+            'password': {'write_only': True}  # don’t expose password in responses
         }
 
     def create(self, validated_data):
         validated_data['password'] = make_password(validated_data['password'])
-        return super(UserRegisterSerializer, self).create(validated_data)
+        return super().create(validated_data)
 
+    def update(self, instance, validated_data):
+        if 'password' in validated_data:
+            validated_data['password'] = make_password(validated_data['password'])
+        return super().update(instance, validated_data)

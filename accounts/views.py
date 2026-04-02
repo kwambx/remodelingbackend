@@ -23,29 +23,55 @@ import json
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from .models import Payment
-
+from django.contrib.auth.hashers import check_password
+from rest_framework.decorators import api_view, parser_classes
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .models import Employee, UserRegister, ContactMessage
 
 
+
+
 def sync_user_payment_status(phone):
     try:
         user = UserRegister.objects.get(phone=phone)
-        if Payment.objects.filter(phone=phone, status="Completed").exists():
+        if Payment.objects.filter(phone=phone, status="success").exists():
             if not user.is_paid:
                 user.is_paid = True
                 user.save()
     except UserRegister.DoesNotExist:
         pass
 
+@api_view(['GET'])
+def pending_users(request):
+    users = UserRegister.objects.filter(is_paid=False)
+    data = [{"username": u.username, "phone": u.phone, "email": u.email} for u in users]
+    return Response({"pending_users": data})
 
 
+
+
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from .models import Employee, UserRegister, ContactMessage
+
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from .models import Employee, UserRegister, ContactMessage
+
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from .models import Employee, UserRegister, ContactMessage
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])   # allow requests without JWT
 def dashboard(request):
+
     employees = Employee.objects.all()
     users = UserRegister.objects.all()
     messages = ContactMessage.objects.all()
@@ -60,7 +86,7 @@ def dashboard(request):
                 "email": e.email,
                 "department": e.department,
                 "position": e.position,
-                "is_selected": e.is_selected,   # ✅ status visible in dashboard
+                "is_selected": e.is_selected,
             }
             for e in employees
         ],
@@ -91,14 +117,16 @@ def dashboard(request):
 
 
 
-@api_view(["POST"])
-@permission_classes([AllowAny])
+
+
+@api_view(['POST'])
 def employee_register(request):
     serializer = EmployeeSerializer(data=request.data)
     if serializer.is_valid():
-        serializer.save()
-        return Response({"message": "Employee registered successfully"}, status=status.HTTP_201_CREATED)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        employee = serializer.save()
+        return Response(EmployeeSerializer(employee).data, status=201)
+    return Response(serializer.errors, status=400)
+
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
@@ -112,24 +140,57 @@ def employee_login(request):
         return Response({"message": "Login successful", "redirect": "/form"}, status=status.HTTP_200_OK)
     return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
 
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def employee_update(request):
-    email = request.data.get("email")
-    employee = Employee.objects.filter(email=email).first()
-    if not employee:
-        return Response({"error": "Employee not found"}, status=status.HTTP_404_NOT_FOUND)
+
+
+@api_view(['POST'])
+@parser_classes([MultiPartParser, FormParser])
+def create_employee(request):
+    serializer = EmployeeSerializer(data=request.data)
+    if serializer.is_valid():
+        employee = serializer.save()
+        return Response(EmployeeSerializer(employee).data, status=201)
+    return Response(serializer.errors, status=400)
+
+
+@api_view(['POST'])
+@parser_classes([MultiPartParser, FormParser])
+def employee_update (request):
+    try:
+        employee = Employee.objects.get(email=request.data.get('email'))
+    except Employee.DoesNotExist:
+        return Response({'error': 'Employee not found'}, status=404)
 
     serializer = EmployeeSerializer(employee, data=request.data, partial=True)
     if serializer.is_valid():
         serializer.save()
-        return Response(serializer.data, status=status.HTTP_200_OK)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return Response(serializer.data, status=200)
+    return Response(serializer.errors, status=400)
+
+
+from django.contrib.auth.hashers import check_password
+from accounts.models import UserRegister
+
+from django.contrib.auth import authenticate
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def admin_login(request):
+    email = request.data.get("email")
+    password = request.data.get("password")
+
+    user = authenticate(request, username=email, password=password)
+
+    if user is not None and user.is_superuser:
+        return Response({"message": "Login successful"}, status=200)
+
+    return Response({"error": "Invalid credentials"}, status=401)
 
 
 
 
-@api_view(["GET"])
+
+
+@api_view(['GET'])
 def team_page(request):
     employees = Employee.objects.all()
     serializer = EmployeeSerializer(employees, many=True)
@@ -204,24 +265,14 @@ from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
 from .models import Payment
 
-class PaymentStatusView(APIView):
-    permission_classes = [AllowAny]
+@api_view(['GET'])
+def payment_status(request):
+    phone = request.GET.get("phone")
+    user = UserRegister.objects.filter(phone=phone).first()
+    if user:
+        return JsonResponse({"status": "success" if user.is_paid else "pending"})
+    return JsonResponse({"error": "User not found"}, status=404)
 
-    def get(self, request):
-        phone = request.GET.get("phone")
-
-        try:
-            payment = Payment.objects.filter(phone=phone, status="Completed").latest("created_at")
-            payment_status = {
-                "phone": payment.phone,
-                "status": payment.status,
-                "amount": str(payment.amount),
-                "transaction_id": payment.transaction_id,
-                "created_at": payment.created_at,
-            }
-            return JsonResponse(payment_status, status=200)
-        except Payment.DoesNotExist:
-            return JsonResponse({"status": "Pending"}, status=200)
 
 
 
@@ -247,7 +298,6 @@ def mpesa_callback(request):
         amount = metadata.get("Amount")
         transaction_id = metadata.get("MpesaReceiptNumber")
 
-        # Only save if we have a phone number
         if phone:
             Payment.objects.create(
                 phone=phone,
@@ -256,13 +306,20 @@ def mpesa_callback(request):
                 status="Completed" if result_code == 0 else "Failed",
             )
 
+            # ✅ Update user status directly
             if result_code == 0:
-                sync_user_payment_status(phone)
-
+                user = UserRegister.objects.filter(phone=phone).first()
+                print("Callback phone:", phone)
+                print("Found user:", user)
+                if user:
+                    user.is_paid = True
+                    user.save()
 
         return JsonResponse({"ResultCode": result_code, "ResultDesc": result_desc})
 
     return JsonResponse({"error": "Invalid request method"}, status=400)
+
+
 
 
 
@@ -283,17 +340,9 @@ from .serializers import UserRegisterSerializer
 def register_user(request):
     serializer = UserRegisterSerializer(data=request.data)
     if serializer.is_valid():
-        # Hash the password before saving
         serializer.validated_data['password'] = make_password(serializer.validated_data['password'])
-        user = serializer.save()
+        user = serializer.save(is_paid=False)   # ✅ force false at registration
 
-        # 🔹 Check if this phone has a completed payment
-        phone = serializer.validated_data.get("phone")
-        if phone and Payment.objects.filter(phone=phone, status="Completed").exists():
-            user.is_paid = True
-            user.save()
-
-        # Console log the created user data
         user_data = {
             "id": user.id,
             "username": user.username,
@@ -303,35 +352,42 @@ def register_user(request):
         }
         print("User created:", user_data)
 
-        # Return the user data so frontend can use it
         return Response({
             "message": "User registered successfully",
             "user": user_data
         }, status=status.HTTP_201_CREATED)
 
     else:
-        print(" Registration failed:", serializer.errors)
+        print("Registration failed:", serializer.errors)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 
 
+
+from django.contrib.auth.hashers import check_password
+from rest_framework.response import Response
+from rest_framework.decorators import api_view
+from accounts.models import UserRegister
+
+
 @api_view(['POST'])
 def login_user(request):
-    email = request.data.get("email")
-    password = request.data.get("password")
+    email = request.data.get('email')
+    password = request.data.get('password')
+
     try:
         user = UserRegister.objects.get(email=email)
-        if check_password(password, user.password):
-            return Response({
-                "username": user.username,
-                "email": user.email,
-                "is_paid": user.is_paid
-            }, status=status.HTTP_200_OK)
-        else:
-            return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
     except UserRegister.DoesNotExist:
-        return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
+        return Response({'error': 'Invalid credentials'}, status=401)
+
+    if user.password and check_password(password, user.password):
+        return Response({'message': 'Login successful', 'user_id': user.id}, status=200)
+    else:
+        return Response({'error': 'Invalid credentials'}, status=401)
+
+
+
 
 from django.contrib.auth.hashers import make_password
 u = UserRegister.objects.get(email="evans@gmail.com")
@@ -372,12 +428,17 @@ from .models import Payment
 @api_view(['DELETE'])
 def delete_payment(request):
     phone = request.GET.get("phone")
-    try:
-        payment = Payment.objects.filter(phone=phone).latest("created_at")
-        payment.delete()
-        return Response({"message": f"Payment record for {phone} deleted."}, status=200)
-    except Payment.DoesNotExist:
+    deleted_count, _ = Payment.objects.filter(phone=phone).delete()
+
+    if deleted_count > 0:
+        user = UserRegister.objects.filter(phone=phone).first()
+        if user:
+            user.is_paid = False
+            user.save()
+        return Response({"message": f"Deleted {deleted_count} payment(s) for {phone} and reset user status."}, status=200)
+    else:
         return Response({"error": "No payment found for this phone"}, status=404)
+
 
 
 from rest_framework.decorators import api_view, permission_classes
@@ -386,24 +447,30 @@ from rest_framework.response import Response
 from .models import Employee
 
 @api_view(["DELETE"])
-@permission_classes([IsAuthenticated])  # only allow authenticated admins
-def delete_employee(request, employee_id):
+@permission_classes([AllowAny])   # allow all requests for now
+def delete_employee(request, pk):
     try:
-        employee = Employee.objects.get(id=employee_id)
+        employee = Employee.objects.get(pk=pk)
         employee.delete()
-        return Response({"message": f"Employee {employee_id} deleted successfully."}, status=200)
+        return Response({"message": "Employee deleted successfully"})
     except Employee.DoesNotExist:
         return Response({"error": "Employee not found"}, status=404)
 
-@api_view(["POST"])
-def select_employee(request, employee_id):
-    try:
-        employee = Employee.objects.get(id=employee_id)
-        employee.is_selected = True
-        employee.save()
-        return Response({"message": f"Employee {employee_id} selected."}, status=200)
-    except Employee.DoesNotExist:
-        return Response({"error": "Employee not found"}, status=404)
+@api_view(['POST'])
+def select_employee(request):
+    user = request.user
+    employee_id = request.data.get("employee_id")
+
+    if not user.is_paid:
+        return Response({"error": "Payment required before selecting an employee"}, status=403)
+
+    # proceed with selection
+    employee = Employee.objects.get(id=employee_id)
+    employee.selected_by = user
+    employee.save()
+    return Response({"message": "Employee selected successfully"})
+
+
 
 @api_view(["POST"])
 def unselect_employee(request, employee_id):
